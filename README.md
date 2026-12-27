@@ -125,9 +125,16 @@ data files, so a new pipeline build invalidates cached bytes.
 
 ## Automation And Deploy
 
-- `.github/workflows/update-data.yml` checks the configured Zenodo record weekly
-  and on manual dispatch. When the upstream timestamp changes, it rebuilds
-  `web/data/`, commits the updated data, and triggers the Pages deploy workflow.
+- [Update data](https://github.com/asystemoffields/gs-glitch-explorer/actions/workflows/update-data.yml)
+  compares the configured Zenodo record with the local build stamp on Mondays at
+  06:23 UTC and on manual dispatch. A changed timestamp rebuilds `web/data/`,
+  commits the data and triggers the Pages deploy.
+- To compare timestamps without publishing anything, select **Run workflow**
+  with **check_only** enabled or run `python3 pipeline/check_zenodo.py` locally
+  with Python 3.11+. The script needs no pipeline dependencies.
+- GitHub can disable schedules after 60 days of repository inactivity. If the
+  weekly runs stop, open **Update data**, select **Enable workflow** if shown,
+  and run a manual check with **check_only** before the next scheduled run.
 - `.github/workflows/deploy-pages.yml` publishes `web/` to GitHub Pages.
 
 Target URL: <https://asystemoffields.github.io/gs-glitch-explorer/>

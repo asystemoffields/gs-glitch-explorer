@@ -7,9 +7,13 @@ name: Update data
 
 on:
   schedule:
-    - cron: '17 6 * * 1'          # Mondays 06:17 UTC
+    - cron: '23 6 * * 1'          # Mondays 06:23 UTC
   workflow_dispatch:
     inputs:
+      check_only:
+        description: Compare timestamps without rebuilding, committing or deploying
+        type: boolean
+        default: false
       force:
         description: Run even if the Zenodo record is unchanged
         type: boolean
@@ -36,22 +40,10 @@ jobs:
         id: check
         env:
           FORCE: ${{ github.event.inputs.force }}
-        run: |
-          python - <<'PY'
-          import json, os, re, pathlib, urllib.request
-          src = pathlib.Path('pipeline/process_data.py').read_text()
-          rec = re.search(r'GS_ZENODO_RECORD",\s*"(\d+)"', src).group(1)
-          updated = json.load(urllib.request.urlopen(f'https://zenodo.org/api/records/{rec}'))['updated']
-          state = pathlib.Path('pipeline/.zenodo_state.json')
-          prev = json.loads(state.read_text()).get(rec) if state.exists() else None
-          changed = (os.environ.get('FORCE') == 'true') or (prev != updated)
-          print(f'record {rec}: prev={prev} now={updated} -> changed={changed}')
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              f.write(f'changed={str(changed).lower()}\nrec={rec}\nupdated={updated}\n')
-          PY
+        run: python pipeline/check_zenodo.py
 
       - name: Build dataset (UMAP on the runner)
-        if: steps.check.outputs.changed == 'true'
+        if: steps.check.outputs.changed == 'true' && inputs.check_only != true
         env:
           REC: ${{ steps.check.outputs.rec }}
           UPDATED: ${{ steps.check.outputs.updated }}
@@ -67,7 +59,7 @@ jobs:
           PY
 
       - name: Commit, push & trigger deploy
-        if: steps.check.outputs.changed == 'true'
+        if: steps.check.outputs.changed == 'true' && inputs.check_only != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

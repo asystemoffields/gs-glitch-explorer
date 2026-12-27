@@ -1,0 +1,26 @@
+name: Check Zenodo metadata
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/update-data.yml'
+      - '.github/workflows/check-zenodo.yml'
+      - 'pipeline/check_zenodo.py'
+      - 'pipeline/process_data.py'
+
+permissions:
+  contents: read
+
+jobs:
+  metadata:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Compare public metadata without rebuilding or deploying
+        run: python pipeline/check_zenodo.py
