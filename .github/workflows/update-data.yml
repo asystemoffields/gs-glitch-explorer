@@ -20,15 +20,24 @@ on:
         default: false
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
 
 concurrency:
   group: update-data
   cancel-in-progress: false
 
 jobs:
+  check:
+    uses: ./.github/workflows/check-zenodo.yml
+    with:
+      force: ${{ inputs.force == true }}
+
   update:
+    needs: check
+    if: needs.check.outputs.changed == 'true' && inputs.check_only != true
+    permissions:
+      contents: write
+      actions: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -36,17 +45,10 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Check upstream Zenodo record for changes
-        id: check
-        env:
-          FORCE: ${{ github.event.inputs.force }}
-        run: python pipeline/check_zenodo.py
-
       - name: Build dataset (UMAP on the runner)
-        if: steps.check.outputs.changed == 'true' && inputs.check_only != true
         env:
-          REC: ${{ steps.check.outputs.rec }}
-          UPDATED: ${{ steps.check.outputs.updated }}
+          REC: ${{ needs.check.outputs.rec }}
+          UPDATED: ${{ needs.check.outputs.updated }}
         run: |
           pip install --quiet -r pipeline/requirements-lock.txt
           python pipeline/process_data.py --out web/data
@@ -59,7 +61,6 @@ jobs:
           PY
 
       - name: Commit, push & trigger deploy
-        if: steps.check.outputs.changed == 'true' && inputs.check_only != true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,7 +70,7 @@ jobs:
           if git diff --cached --quiet; then
             echo 'No data changes to commit.'
           else
-            git commit -m 'data: auto-update from Zenodo (record ${{ steps.check.outputs.rec }})'
+            git commit -m 'data: auto-update from Zenodo (record ${{ needs.check.outputs.rec }})'
             git push
             gh workflow run deploy-pages.yml   # GITHUB_TOKEN pushes don't auto-trigger workflows
           fi
